@@ -1,95 +1,41 @@
-name: Fabriquer Vanne
+name: Diagnostic
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [diagnostic]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  essais:
-    name: Essais du bloqueur (moteur de Safari)
+  web:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: |
           python3 -m venv /tmp/v && . /tmp/v/bin/activate
-          pip -q install playwright && playwright install --with-deps webkit
-          python test/test.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Captures-essais
-          path: test/*.png
-  appli:
-    name: Fabriquer l'appli
+          pip -q install playwright && playwright install --with-deps webkit >/dev/null
+          python test/profil.py | tee web.txt
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git checkout -q --orphan diag-web && git rm -rqf --cached . && git add -f web.txt *.png && git commit -qm web && git push -f origin diag-web
+  sim:
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Fabriquer pour iPhone
-        run: |
-          fabriquer() { # sdk cible dossier
-            mkdir -p "$3/Vanne.app"
-            xcrun -sdk "$1" swiftc -O -swift-version 5 -target "$2" main.swift -o "$3/Vanne.app/Vanne"
-            cp Info.plist vanne.user.js Icone60x60@2x.png Icone60x60@3x.png "$3/Vanne.app/"
-            printf 'APPL????' > "$3/Vanne.app/PkgInfo"
-          }
-          fabriquer iphoneos arm64-apple-ios16.0 Payload
-          codesign -s - --force Payload/Vanne.app
-          zip -qry Vanne.ipa Payload
-          file Payload/Vanne.app/Vanne
-          fabriquer iphonesimulator $(uname -m)-apple-ios16.0-simulator simu
+      - run: |
+          mkdir -p simu/Vanne.app
+          xcrun -sdk iphonesimulator swiftc -swift-version 5 -target $(uname -m)-apple-ios16.0-simulator main.swift -o simu/Vanne.app/Vanne
+          cp Info.plist vanne.user.js Icone60x60@2x.png Icone60x60@3x.png simu/Vanne.app/
           plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' simu/Vanne.app/Info.plist
           codesign -s - --force simu/Vanne.app
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Vanne
-          path: Vanne.ipa
-      - name: Lancer dans un iPhone simulé
-        run: |
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
-          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b >/dev/null
           xcrun simctl install "$ID" simu/Vanne.app
-          mkdir -p captures
-          photo() { xcrun simctl terminate "$ID" fr.nicolasgullon.vanne 2>/dev/null || true
-            xcrun simctl launch "$ID" fr.nicolasgullon.vanne -adresse "$2"; sleep "$3"; xcrun simctl io "$ID" screenshot "captures/$1.png"; }
-          xcrun simctl launch "$ID" fr.nicolasgullon.vanne; sleep 60 # premier lancement, très lent
-          photo accueil https://www.instagram.com/ 60
-          photo reels https://www.instagram.com/reels/ 40
-          photo profil https://www.instagram.com/instagram/ 90
-          xcrun simctl ui "$ID" appearance dark; sleep 5; xcrun simctl io "$ID" screenshot captures/sombre.png
-          xcrun simctl launch "$ID" fr.nicolasgullon.vanne >/dev/null; sleep 3
-          xcrun simctl spawn "$ID" launchctl list | grep vanne
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Captures-iPhone
-          path: captures/*.png
-  ranger:
-    name: Ranger le résultat
-    needs: [essais, appli]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: sortie
-      - name: Captures sur la branche « captures »
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan captures && git rm -rqf .
-          mkdir -p captures && cp sortie/Captures-*/*.png captures/ && cp sortie/Vanne/Vanne.ipa .
-          rm -rf sortie && git add -f captures Vanne.ipa && git commit -qm "Captures de $GITHUB_SHA"
-          git push -f origin captures
-      - name: Mettre l'appli en téléchargement
-        run: |
-          V=$(git show "$GITHUB_SHA:Info.plist" | grep -A1 CFBundleShortVersionString | tail -1 | sed 's/[^0-9.]//g')
-          git show "origin/captures:Vanne.ipa" > Vanne.ipa
-          gh release view "v$V" >/dev/null 2>&1 && gh release upload "v$V" Vanne.ipa --clobber || gh release create "v$V" Vanne.ipa --target "$GITHUB_SHA" --title "Vanne $V" --notes "L'appli pour iPhone, à installer avec iloader ou SideStore."
+          A=fr.nicolasgullon.vanne
+          for cas in "avec -x 1" "sans -sans 1"; do set -- $cas
+            echo "=== $1" >> sim.txt
+            (xcrun simctl launch --console "$ID" $A -adresse https://www.instagram.com/instagram/ $2 $3 >> sim.txt 2>&1 &) ; sleep 100
+            xcrun simctl io "$ID" screenshot sim-$1.png; xcrun simctl terminate "$ID" $A; sleep 3
+          done
+          cat sim.txt
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git checkout -q --orphan diag-sim && git rm -rqf --cached . && git add -f sim.txt sim-*.png && git commit -qm sim && git push -f origin diag-sim

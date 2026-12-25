@@ -75,8 +75,8 @@ final class Ecran: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         reglages.mediaTypesRequiringUserActionForPlayback = []
         reglages.websiteDataStore = .default() // on reste connecté
         // Le script tourne à part de la page, comme dans une extension Safari.
-        reglages.userContentController.addUserScript(WKUserScript(
-            source: Script.texte(), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "vanne")))
+        if UserDefaults.standard.string(forKey: "sans") == nil { reglages.userContentController.addUserScript(WKUserScript(
+            source: Script.texte(), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "vanne"))) }
 
         reglages.userContentController.add(self, contentWorld: .world(name: "vanne"), name: "vanne")
 
@@ -121,6 +121,7 @@ final class Ecran: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     // Les liens vers d'autres sites s'ouvrent dans Safari.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
+        print("NAV", action.navigationType.rawValue, action.targetFrame?.isMainFrame ?? true, url.absoluteString.prefix(160)); fflush(stdout)
         let principal = action.targetFrame?.isMainFrame ?? true
         if !principal || ["about", "blob", "data"].contains(url.scheme ?? "") { decisionHandler(.allow); return }
         if url.scheme == "https", chezInstagram(url) || url.host == "l.instagram.com" {
@@ -137,11 +138,20 @@ final class Ecran: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         return nil
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { print("PROCESSUS MORT"); fflush(stdout); webView.reload() }
+    func webView(_ webView: WKWebView, decidePolicyFor r: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if r.isForMainFrame { print("REPONSE", (r.response as? HTTPURLResponse)?.statusCode ?? 0, r.response.url?.absoluteString.prefix(120) ?? "", r.response.expectedContentLength); fflush(stdout) }
+        decisionHandler(.allow)
+    }
+    func webView(_ webView: WKWebView, didFinish n: WKNavigation!) {
+        print("CHARGE", webView.url?.absoluteString ?? ""); fflush(stdout)
+        for t in [5.0, 20, 45] { DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+            webView.evaluateJavaScript("JSON.stringify([location.href,document.title,document.body?document.body.innerText.slice(0,200):'',document.querySelectorAll('*').length,document.documentElement.getAttribute('data-vanne-ferme')])") { r, e in print("PAGE", t, r ?? "", e ?? ""); fflush(stdout) } } }
+    }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let code = (error as NSError).code
-        guard code == NSURLErrorNotConnectedToInternet || code == NSURLErrorTimedOut || code == NSURLErrorCannotFindHost else { return }
+        guard { print("ECHEC", error); fflush(stdout); return true }() && code == NSURLErrorNotConnectedToInternet || code == NSURLErrorTimedOut || code == NSURLErrorCannotFindHost else { return }
         let boite = UIAlertController(title: "Pas de connexion", message: "Instagram ne répond pas.", preferredStyle: .alert)
         boite.addAction(UIAlertAction(title: "Réessayer", style: .default) { _ in webView.load(URLRequest(url: accueil)) })
         present(boite, animated: true)
