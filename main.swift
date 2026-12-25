@@ -142,8 +142,22 @@ final class Ecran: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let code = (error as NSError).code
         guard code == NSURLErrorNotConnectedToInternet || code == NSURLErrorTimedOut || code == NSURLErrorCannotFindHost else { return }
-        let boite = UIAlertController(title: "Pas de connexion", message: "Instagram ne répond pas.", preferredStyle: .alert)
-        boite.addAction(UIAlertAction(title: "Réessayer", style: .default) { _ in webView.load(URLRequest(url: accueil)) })
+        prevenir("Pas de connexion", "Vérifie ton wifi ou ta 4G, puis réessaie.")
+    }
+
+    // Quand Instagram refuse de répondre, un message vaut mieux qu'une page blanche.
+    func webView(_ webView: WKWebView, decidePolicyFor reponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(.allow)
+        let code = (reponse.response as? HTTPURLResponse)?.statusCode ?? 200
+        if reponse.isForMainFrame, code == 429 || code >= 500 {
+            prevenir("Instagram ne répond pas", "Erreur \(code). Attends quelques minutes, puis réessaie.")
+        }
+    }
+
+    private func prevenir(_ titre: String, _ texte: String) {
+        guard presentedViewController == nil else { return }
+        let boite = UIAlertController(title: titre, message: texte, preferredStyle: .alert)
+        boite.addAction(UIAlertAction(title: "Réessayer", style: .default) { [weak self] _ in self?.page.load(URLRequest(url: accueil)) })
         present(boite, animated: true)
     }
 
