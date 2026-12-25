@@ -1,0 +1,58 @@
+import sys
+from playwright.sync_api import sync_playwright
+src=open('vanne.user.js').read(); html=open('test/faux.html').read(); bad=0
+def ok(n,c):
+    global bad; bad+=not c; print(('OK   ' if c else 'RATÉ ')+n)
+with sync_playwright() as p:
+    import os; M=os.environ.get('MOTEUR','webkit'); b=getattr(p,M).launch(**({'executable_path':'/usr/bin/google-chrome'} if M=='chromium' else {}))
+    def neuf(minutes=None):
+        c=b.new_context(viewport={'width':393,'height':740},device_scale_factor=2,is_mobile=True,has_touch=True,locale='fr-FR')
+        c.route('**/*',lambda r:r.fulfill(body=html,content_type='text/html; charset=utf-8',headers={'Content-Security-Policy':"style-src 'unsafe-inline'"}))
+        s=src if minutes is None else src.replace('MINUTES_PAR_JOUR = 5','MINUTES_PAR_JOUR = %s'%minutes)
+        c.add_init_script(s); pg=c.new_page(); pg.errs=[]; pg.on('pageerror',lambda e:pg.errs.append(str(e))); return pg
+    U='https://www.instagram.com'
+    vis=lambda pg,s:pg.locator(s).is_visible()
+    porte=lambda pg:pg.locator('.porte').count()>0
+    titre=lambda pg:pg.locator('.porte h1').inner_text()
+    aller=lambda pg,u:(pg.evaluate("u=>aller(u)",u),pg.wait_for_timeout(350))
+    pg=neuf(); pg.goto(U+'/'); pg.wait_for_timeout(400)
+    for i in ['photo','carrousel','musique','photo2']: ok('accueil garde '+i,vis(pg,'#'+i))
+    ok('storys gardées',vis(pg,'#storys a'))
+    for i in ['reel1','reel2','bandeau']: ok('accueil cache '+i,not vis(pg,'#'+i))
+    ok('pas de porte sur accueil',not porte(pg))
+    pg.click('nav a[href="/reels/"]'); pg.wait_for_timeout(300)
+    ok('onglet Reels -> porte, sans charger',porte(pg) and pg.url==U+'/')
+    pg.wait_for_timeout(300); pg.screenshot(path='test/porte.png')
+    pg.click('.retour'); pg.wait_for_timeout(200); ok('Retour ferme la porte',not porte(pg) and pg.url==U+'/')
+    pg.click('#storys a'); pg.wait_for_timeout(300); ok('story ouverte',not porte(pg))
+    aller(pg,'/reel/Z1/'); ok('reel depuis une story : bloqué',porte(pg))
+    aller(pg,'/explore/'); ok('explorer: photo oui, reels non',vis(pg,'#e1') and vis(pg,'#e4') and not vis(pg,'#e2') and not vis(pg,'#e3') and not porte(pg))
+    aller(pg,'/x/reel/E2/'); ok('reel depuis explorer : bloqué',porte(pg))
+    pg.click('.retour'); pg.wait_for_timeout(500); ok('retour -> accueil',pg.url==U+'/')
+    aller(pg,'/direct/inbox/'); pg.click('#d1'); pg.wait_for_timeout(300); ok('reel de pote : passe',not porte(pg))
+    pg.reload(); pg.wait_for_timeout(400); ok('... même après rechargement',not porte(pg))
+    aller(pg,'/reels/D2/'); ok('... le suivant : stop',porte(pg) and titre(pg).lower()=='stop'); pg.screenshot(path='test/stop.png')
+    pg.click('.retour'); pg.wait_for_timeout(500); ok('... retour aux messages',pg.url==U+'/direct/inbox/')
+    aller(pg,'/lea/'); ok('profil intact',vis(pg,'#l1')); pg.click('#l1'); pg.wait_for_timeout(300); ok('reel de profil : passe',not porte(pg))
+    aller(pg,'/lea/reel/L2/'); ok('... autre du même profil : passe',not porte(pg))
+    aller(pg,'/max/reel/M1/'); ok('... autre profil : stop',porte(pg))
+    pg.goto(U+'/reels/'); pg.wait_for_timeout(300); ok('/reels/ en direct : bloqué',porte(pg))
+    ok('aucune erreur',not pg.errs); print(pg.errs)
+    q=neuf(); q.goto(U+'/reel/W1/'); q.wait_for_timeout(300); ok('lien reçu ailleurs : passe',not porte(q))
+    # dose de 6 secondes
+    q=neuf('0.1'); q.goto(U+'/'); q.wait_for_timeout(300); q.click('nav a[href="/reels/"]'); q.wait_for_timeout(200)
+    bx=q.locator('.roue').bounding_box(); q.mouse.move(bx['x']+60,bx['y']+60); q.mouse.down(); q.wait_for_timeout(900); q.screenshot(path='test/tourne.png'); q.mouse.up(); q.wait_for_timeout(900)
+    ok('lâcher trop tôt : reste fermé',porte(q))
+    q.mouse.down(); q.wait_for_timeout(3700); q.mouse.up()
+    ok('tenir 3 s : ouvre /reels/',q.url==U+'/reels/' and not porte(q)); q.wait_for_timeout(1200); ok('compte à rebours visible',vis(q,'.montre')); q.screenshot(path='test/montre.png')
+    aller(q,'/reels/F2/'); ok('on peut passer au suivant pendant la dose',not porte(q))
+    q.goto(U+'/'); q.wait_for_timeout(1500); r1=q.evaluate("JSON.parse(localStorage.vanne).pris"); q.wait_for_timeout(1200); ok('le temps ne coule pas ailleurs',r1==q.evaluate("JSON.parse(localStorage.vanne).pris"))
+    q.goto(U+'/reels/'); q.wait_for_timeout(300); ok('en revenant : refermé',porte(q))
+    bx=q.locator('.roue').bounding_box(); q.mouse.move(bx['x']+60,bx['y']+60); q.mouse.down(); q.wait_for_timeout(3400); q.mouse.up(); ok('rouvre avec le reste',not porte(q))
+    q.wait_for_timeout(6500); ok('dose finie : à sec',porte(q) and 'sec' in titre(q).lower()); q.screenshot(path='test/sec.png')
+    q.goto(U+'/'); q.wait_for_timeout(300); ok('onglet Reels disparu',not vis(q,'nav a[href="/reels/"]'))
+    q.goto(U+'/reels/'); q.wait_for_timeout(300); ok('toujours à sec',q.locator('.roue').is_disabled())
+    q.evaluate("localStorage.vanne=JSON.stringify({...JSON.parse(localStorage.vanne),jour:'2026-1-1'})"); q.reload(); q.wait_for_timeout(300); ok('le lendemain : dose revenue',not q.locator('.roue').is_disabled())
+    ok('aucune erreur',not q.errs); print(q.errs)
+print('RATÉS:',bad)
+sys.exit(1 if bad else 0)

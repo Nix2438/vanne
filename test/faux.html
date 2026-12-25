@@ -1,0 +1,21 @@
+<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:15px sans-serif;padding-bottom:60px}article{border-bottom:1px solid #ccc;padding:10px;min-height:260px}nav{position:fixed;bottom:0;display:flex;gap:30px;background:#fff;width:100%;padding:14px}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}.g a{height:120px;background:#ccd}</style></head><body><main id="m"></main><nav><a href="/">Accueil</a><a href="/explore/">Explorer</a><a href="/reels/">Reels</a><a href="/direct/inbox/">Messages</a><a href="/lea/">Profil</a></nav>
+<script>
+const P={
+ '/':()=>`<section id="storys"><a href="/stories/lea/1/">story Léa</a></section><div id="fil">
+  <article id="photo"><a href="/lea/p/A1/">2 h</a><img alt=""> photo</article>
+  <article id="reel1"><a href="/max/reel/R1/">3 h</a><video></video></article>
+  <article id="reel2"><a href="/max/p/R2/">3 h</a><video></video></article>
+  <article id="carrousel"><a href="/lea/p/C1/">5 h</a><ul><li></li><li><img alt=""></li><li><video></video></li></ul></article>
+  <article id="musique"><a href="/lea/p/A2/">5 h</a><a href="/reels/audio/99/">chanson</a><img alt=""></article>
+  <div id="bandeau"><h3>Reels suggérés</h3><div><a href="/reels/S1/">x</a><a href="/reels/S2/">y</a></div></div>
+  <article id="photo2"><a href="/tom/p/A3/">1 j</a><img alt=""></article></div>`,
+ '/explore/':()=>`<div class="g"><a id="e1" href="/x/p/E1/">photo</a><a id="e2" href="/x/reel/E2/">reel</a><a id="e3" href="/x/p/E3/"><svg aria-label="Clip"></svg></a><a id="e4" href="/x/p/E4/"><svg aria-label="Carrousel"></svg></a></div>`,
+ '/direct/inbox/':()=>`<a id="d1" href="/reels/D1/">reel envoyé par Tom</a>`,
+ '/lea/':()=>`<a href="/lea/reels/">Reels</a><div class="g"><a id="l1" href="/lea/reel/L1/">1</a><a href="/lea/p/L9/">p</a></div>`,
+ '/reels/':()=>'<video></video> FLUX'};
+function rendre(){m.innerHTML=(P[location.pathname]||(()=>'<video></video>page '+location.pathname))()}
+window.aller=u=>{history.pushState({},'',u);rendre()};
+addEventListener('popstate',rendre);
+document.addEventListener('click',e=>{const a=e.target.closest('a');if(a){e.preventDefault();aller(a.getAttribute('href'))}});
+rendre();
+</script></body></html>
