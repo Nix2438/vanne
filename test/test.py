@@ -38,6 +38,7 @@ with sync_playwright() as p:
     aller(pg,'/max/reel/M1/'); ok('... autre profil : stop',porte(pg))
     pg.goto(U+'/reels/'); pg.wait_for_timeout(300); ok('/reels/ en direct : bloqué',porte(pg))
     ok('aucune erreur',not pg.errs); print(pg.errs)
+    q=neuf(); q.goto(U+'/reels/'); q.wait_for_timeout(300); aller(q,'/reels/F1/'); ok('/reels/ puis un reel précis : bloqué',porte(q)); q.reload(); q.wait_for_timeout(400); ok('... même après rechargement',porte(q))
     q=neuf(); q.goto(U+'/reel/W1/'); q.wait_for_timeout(300); ok('lien reçu ailleurs : passe',not porte(q))
     # dose de 6 secondes
     q=neuf('0.1'); q.goto(U+'/'); q.wait_for_timeout(300); q.click('nav a[href="/reels/"]'); q.wait_for_timeout(200)

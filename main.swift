@@ -40,8 +40,30 @@ enum Script {
     }
 }
 
-final class Ecran: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class Ecran: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var page: WKWebView!
+    private let bleu = UIColor(red: 0x14 / 255, green: 0x30 / 255, blue: 0x7e / 255, alpha: 1)
+    private var porteFermee = false {
+        didSet {
+            view.backgroundColor = porteFermee ? bleu : fond
+            setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+    override var preferredStatusBarStyle: UIStatusBarStyle { porteFermee ? .lightContent : .default }
+
+    // Messages du bloqueur : la plaque bleue est là, elle est partie, ou la dose commence.
+    func userContentController(_ controleur: WKUserContentController, didReceive message: WKScriptMessage) {
+        switch message.body as? String {
+        case "fermee": porteFermee = true
+        case "levee": porteFermee = false
+        case "dose": UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        default: break
+        }
+    }
+
+    // Une nouvelle page repart sans plaque ; le bloqueur la remet s'il faut.
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { porteFermee = false }
+
     private let fond = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.047, green: 0.063, blue: 0.078, alpha: 1) : .white }
 
     override func viewDidLoad() {
@@ -55,6 +77,8 @@ final class Ecran: UIViewController, WKNavigationDelegate, WKUIDelegate {
         // Le script tourne à part de la page, comme dans une extension Safari.
         reglages.userContentController.addUserScript(WKUserScript(
             source: Script.texte(), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "vanne")))
+
+        reglages.userContentController.add(self, contentWorld: .world(name: "vanne"), name: "vanne")
 
         page = WKWebView(frame: .zero, configuration: reglages)
         page.navigationDelegate = self

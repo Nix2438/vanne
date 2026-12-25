@@ -54,9 +54,11 @@ jobs:
           mkdir -p captures
           photo() { xcrun simctl terminate "$ID" fr.nicolasgullon.vanne 2>/dev/null || true
             xcrun simctl launch "$ID" fr.nicolasgullon.vanne -adresse "$2"; sleep "$3"; xcrun simctl io "$ID" screenshot "captures/$1.png"; }
+          xcrun simctl launch "$ID" fr.nicolasgullon.vanne; sleep 60 # premier lancement, très lent
           photo accueil https://www.instagram.com/ 60
           photo reels https://www.instagram.com/reels/ 40
-          photo profil https://www.instagram.com/instagram/ 40
+          photo profil https://www.instagram.com/instagram/ 90
+          xcrun simctl ui "$ID" appearance dark; sleep 5; xcrun simctl io "$ID" screenshot captures/sombre.png
           xcrun simctl launch "$ID" fr.nicolasgullon.vanne >/dev/null; sleep 3
           xcrun simctl spawn "$ID" launchctl list | grep vanne
       - uses: actions/upload-artifact@v4

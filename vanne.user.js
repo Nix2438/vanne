@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vanne
 // @namespace    https://vanne.nicolasgullon.fr
-// @version      1.0.0
+// @version      1.1.0
 // @description  Coupe les reels d'Instagram. Garde les storys, les posts et les messages.
 // @author       Nicolas Gullon
 // @match        *://*.instagram.com/*
@@ -82,7 +82,11 @@
       return null;
     }
     if (etat.dose) return null;
-    if (lieu.type !== 'reel') { etat.passe = null; return 'flux'; }
+    if (lieu.type !== 'reel') {
+      etat.passe = null;
+      etat.avant = 'flux';     // Instagram ouvre ensuite un reel précis : il ne doit pas passer pour un lien reçu
+      return 'flux';
+    }
 
     const p = etat.passe;
     if (p) {
@@ -224,6 +228,9 @@
     return m + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '');
   }
 
+  // Dans l'appli iPhone, colore les bords de l'écran et fait vibrer. Sans effet dans Safari.
+  function dire(quoi) { try { window.webkit.messageHandlers.vanne.postMessage(quoi); } catch (e) { /* pas dans l'appli */ } }
+
   let hote, racine, porte = null, montre = null, boucle = 0, depuisClic = false;
   function preparer() {
     if (!hote) {
@@ -263,6 +270,7 @@
         goutte(Math.max(0, Math.min(1, ms / (TOTAL / Math.min(12, MINUTES_PAR_JOUR)) - i)), i)).join('')}</div><p class="aide">${tenir}</p></div>
       <button class="retour" type="button">${raison === 'suivant' && etat.avant === 'messages' ? 'Retour aux messages' : 'Retour'}</button></div></div>`;
     racine.appendChild(porte);
+    dire('fermee');
     const h1 = porte.querySelector('h1'), place = h1.parentElement.clientWidth;
     if (place && h1.offsetWidth > place) h1.style.fontSize = Math.floor(parseFloat(getComputedStyle(h1).fontSize) * place / h1.offsetWidth) + 'px';
     document.documentElement.setAttribute('data-vanne-ferme', '');
@@ -273,7 +281,7 @@
 
   function fermerPorte() {
     cancelAnimationFrame(boucle);
-    if (porte) porte.remove();
+    if (porte) { porte.remove(); dire('levee'); }
     porte = null;
     document.documentElement.removeAttribute('data-vanne-ferme');
   }
@@ -306,6 +314,7 @@
   }
 
   function prendreDose() {
+    dire('dose');
     etat.dose = true;
     etat.passe = null;
     garder();
