@@ -54,9 +54,9 @@ jobs:
           mkdir -p captures
           photo() { xcrun simctl terminate "$ID" fr.nicolasgullon.vanne 2>/dev/null || true
             xcrun simctl launch "$ID" fr.nicolasgullon.vanne -adresse "$2"; sleep "$3"; xcrun simctl io "$ID" screenshot "captures/$1.png"; }
-          photo accueil https://www.instagram.com/ 40
-          photo reels https://www.instagram.com/reels/ 20
-          photo profil https://www.instagram.com/instagram/ 20
+          photo accueil https://www.instagram.com/ 60
+          photo reels https://www.instagram.com/reels/ 40
+          photo profil https://www.instagram.com/instagram/ 40
           xcrun simctl launch "$ID" fr.nicolasgullon.vanne >/dev/null; sleep 3
           xcrun simctl spawn "$ID" launchctl list | grep vanne
       - uses: actions/upload-artifact@v4
@@ -64,3 +64,30 @@ jobs:
         with:
           name: Captures-iPhone
           path: captures/*.png
+  ranger:
+    name: Ranger le résultat
+    needs: [essais, appli]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: sortie
+      - name: Captures sur la branche « captures »
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan captures && git rm -rqf .
+          mkdir -p captures && cp sortie/Captures-*/*.png captures/ && cp sortie/Vanne/Vanne.ipa .
+          rm -rf sortie && git add -f captures Vanne.ipa && git commit -qm "Captures de $GITHUB_SHA"
+          git push -f origin captures
+      - name: Mettre l'appli en téléchargement
+        run: |
+          V=$(git show "$GITHUB_SHA:Info.plist" | grep -A1 CFBundleShortVersionString | tail -1 | sed 's/[^0-9.]//g')
+          git show "origin/captures:Vanne.ipa" > Vanne.ipa
+          gh release view "v$V" >/dev/null 2>&1 && gh release upload "v$V" Vanne.ipa --clobber || gh release create "v$V" Vanne.ipa --target "$GITHUB_SHA" --title "Vanne $V" --notes "L'appli pour iPhone, à installer avec iloader ou SideStore."
