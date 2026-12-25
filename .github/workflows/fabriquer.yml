@@ -8,13 +8,13 @@ permissions:
 jobs:
   essais:
     name: Essais du bloqueur (moteur de Safari)
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: |
           python3 -m venv /tmp/v && . /tmp/v/bin/activate
-          pip -q install playwright && playwright install webkit
+          pip -q install playwright && playwright install --with-deps webkit
           python test/test.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -23,8 +23,8 @@ jobs:
           path: test/*.png
   appli:
     name: Fabriquer l'appli
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Fabriquer pour iPhone
@@ -39,7 +39,7 @@ jobs:
           codesign -s - --force Payload/Vanne.app
           zip -qry Vanne.ipa Payload
           file Payload/Vanne.app/Vanne
-          fabriquer iphonesimulator arm64-apple-ios16.0-simulator simu
+          fabriquer iphonesimulator $(uname -m)-apple-ios16.0-simulator simu
           plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' simu/Vanne.app/Info.plist
           codesign -s - --force simu/Vanne.app
       - uses: actions/upload-artifact@v4
@@ -48,7 +48,7 @@ jobs:
           path: Vanne.ipa
       - name: Lancer dans un iPhone simulé
         run: |
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone 16')][-1])")
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" simu/Vanne.app
           mkdir -p captures
